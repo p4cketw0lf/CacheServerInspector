@@ -1,0 +1,14 @@
+# macOS
+.DS_Store
+
+# Swift Package Manager / Xcode
+.build/
+Prototype/.build/
+.swiftpm/
+*.xcodeproj/xcuserdata/
+DerivedData/
+
+# Build & distribution artifacts
+dist/
+*.dmg
+*.zip
