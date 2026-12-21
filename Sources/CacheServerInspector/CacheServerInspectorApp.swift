@@ -83,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct CacheServerInspectorApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var viewModel = DashboardViewModel()
+    @State private var updateChecker = UpdateChecker()
     @State private var selectedSection: SidebarSection = .overview
     @State private var launchAtLogin = LaunchAtLoginManager.isEnabled
 
@@ -90,16 +91,25 @@ struct CacheServerInspectorApp: App {
         Window("Content Caching Inspector", id: "main") {
             MainWindowContent(
                 viewModel: viewModel,
+                updateChecker: updateChecker,
                 selectedSection: $selectedSection,
                 launchAtLogin: $launchAtLogin,
                 appDelegate: appDelegate
             )
         }
         .defaultSize(width: 1080, height: 720)
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates...") {
+                    Task { await updateChecker.checkForUpdates(presentAlert: true) }
+                }
+            }
+        }
 
         MenuBarExtra {
             MenuBarContentView(
                 viewModel: viewModel,
+                updateChecker: updateChecker,
                 launchAtLogin: $launchAtLogin
             )
             .task {
@@ -119,6 +129,7 @@ struct CacheServerInspectorApp: App {
 
 private struct MainWindowContent: View {
     @Bindable var viewModel: DashboardViewModel
+    @Bindable var updateChecker: UpdateChecker
     @Binding var selectedSection: SidebarSection
     @Binding var launchAtLogin: Bool
     let appDelegate: AppDelegate
@@ -165,6 +176,50 @@ private struct MainWindowContent: View {
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .font(.caption)
+
+                    Button {
+                        switch updateChecker.state {
+                        case let .updateAvailable(update):
+                            Task { await updateChecker.downloadAndOpenDMG(for: update) }
+                        default:
+                            Task { await updateChecker.checkForUpdates(presentAlert: true) }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            updateButtonIcon
+                            Text(updateButtonTitle)
+                                .font(.caption.weight(.medium))
+                                .lineLimit(1)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(updateButtonBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(updateButtonForeground)
+                    .disabled(isUpdateBusy)
+                    .help("Check GitHub Releases for a newer version")
+
+                    Link(destination: URL(string: "https://buymeacoffee.com/thomasjohnston")!) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "cup.and.saucer.fill")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                            Text("Buy Me a Coffee")
+                                .font(.caption.weight(.medium))
+                            Spacer()
+                            Image(systemName: "arrow.up.right")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("Support development on Buy Me a Coffee")
 
                     HStack {
                         Text("Content Caching Inspector")
@@ -251,11 +306,116 @@ private struct MainWindowContent: View {
         .task {
             await viewModel.refresh()
         }
+        .alert(updateAlertTitle, isPresented: $updateChecker.showUpdateAlert) {
+            updateAlertButtons
+        } message: {
+            Text(updateAlertMessage)
+        }
+    }
+
+    private var isUpdateBusy: Bool {
+        switch updateChecker.state {
+        case .checking, .downloading: return true
+        default: return false
+        }
+    }
+
+    @ViewBuilder
+    private var updateButtonIcon: some View {
+        switch updateChecker.state {
+        case .checking, .downloading:
+            ProgressView()
+                .controlSize(.mini)
+                .frame(width: 12, height: 12)
+        case .updateAvailable:
+            Image(systemName: "arrow.down.circle.fill")
+                .font(.caption)
+        default:
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var updateButtonTitle: String {
+        switch updateChecker.state {
+        case .checking: return "Checking..."
+        case let .downloading(version): return "Downloading v\(version)..."
+        case let .updateAvailable(update): return "Update to v\(update.version)"
+        case .downloaded: return "DMG Opened in Finder"
+        default: return "Check for Updates"
+        }
+    }
+
+    private var updateButtonBackground: Color {
+        if case .updateAvailable = updateChecker.state {
+            return Color.accentColor
+        }
+        return Color.secondary.opacity(0.12)
+    }
+
+    private var updateButtonForeground: Color {
+        if case .updateAvailable = updateChecker.state {
+            return .white
+        }
+        return .secondary
+    }
+
+    private var updateAlertTitle: String {
+        switch updateChecker.state {
+        case let .updateAvailable(update):
+            return "Update Available (v\(update.version))"
+        case .upToDate:
+            return "You're Up to Date"
+        case .downloaded:
+            return "Update Downloaded"
+        case .error:
+            return "Update Check"
+        default:
+            return "Software Update"
+        }
+    }
+
+    private var updateAlertMessage: String {
+        switch updateChecker.state {
+        case let .updateAvailable(update):
+            return "Version \(update.version) is available (you have v\(updateChecker.currentVersion)). Download and open the DMG to drag the updated app into your Applications folder."
+        case let .upToDate(current):
+            return "Content Caching Inspector v\(current) is the latest version."
+        case let .downloaded(fileURL):
+            return "Saved \(fileURL.lastPathComponent) to Downloads and opened it. Drag Content Caching Inspector to Applications to replace the older version."
+        case let .error(message):
+            return message
+        default:
+            return ""
+        }
+    }
+
+    @ViewBuilder
+    private var updateAlertButtons: some View {
+        switch updateChecker.state {
+        case let .updateAvailable(update):
+            Button("Download & Open DMG") {
+                Task { await updateChecker.downloadAndOpenDMG(for: update) }
+            }
+            Button("View on GitHub") {
+                NSWorkspace.shared.open(update.releasePageURL)
+            }
+            Button("Later", role: .cancel) {}
+        case .error:
+            Button("Open GitHub Releases") {
+                NSWorkspace.shared.open(UpdateChecker.releasesPageURL)
+            }
+            Button("OK", role: .cancel) {}
+        default:
+            Button("OK", role: .cancel) {}
+        }
     }
 }
 
 private struct MenuBarContentView: View {
     @Bindable var viewModel: DashboardViewModel
+    @Bindable var updateChecker: UpdateChecker
     @Binding var launchAtLogin: Bool
     @Environment(\.openWindow) private var openWindow
 
@@ -286,6 +446,13 @@ private struct MenuBarContentView: View {
             Task { await viewModel.refresh() }
         }
         .disabled(viewModel.isLoading)
+
+        Button("Check for Updates...") {
+            NSApp.setActivationPolicy(.regular)
+            openWindow(id: "main")
+            NSApp.activate(ignoringOtherApps: true)
+            Task { await updateChecker.checkForUpdates(presentAlert: true) }
+        }
 
         Menu("Auto-Refresh (\(viewModel.refreshInterval.toolbarLabel))") {
             Picker("Auto-Refresh", selection: $viewModel.refreshInterval) {

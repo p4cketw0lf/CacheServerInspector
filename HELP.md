@@ -12,6 +12,7 @@
 - **100% Local Inspection:** All database queries, file inspection, and chart calculations run locally on your Mac. The app includes no analytics, no telemetry, no crash reporters, and no third-party tracking.
 - **Optional Apple Catalog Lookups:** To display official App Store icons, developer names, and OS release details, the app makes read-only HTTPS requests to Apple's public `itunes.apple.com` and `gdmf.apple.com` endpoints. Only app names, bundle IDs, or OS build identifiers are queried.
 - **Local Metadata Cache:** Resolved App Store metadata is cached locally in `~/Library/Caches/CacheServerInspector/` for 7 days, and Apple's OS catalog is cached for 24 hours to minimize network requests.
+- **Manual Update Checks:** When you click **Check for Updates**, the app checks GitHub Releases (`api.github.com`) for a newer version. If an update is available, it can download and open the `.dmg` so you can drag the new version into `Applications`.
 
 ## Permissions & Privileged Helper
 

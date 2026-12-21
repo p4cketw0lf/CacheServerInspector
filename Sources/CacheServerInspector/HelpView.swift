@@ -52,6 +52,10 @@ struct HelpView: View {
                         heading: "Local Metadata Cache",
                         body: "Resolved App Store metadata is cached locally in ~/Library/Caches/CacheServerInspector/ for 7 days, and Apple's OS catalog is cached for 24 hours to minimize network requests."
                     )
+                    HelpBullet(
+                        heading: "Manual Update Checks",
+                        body: "When you click Check for Updates, the app checks GitHub Releases (api.github.com) for a newer version. If an update is available, it can download and open the DMG so you can drag the new version into Applications."
+                    )
                 }
 
                 helpSection(
@@ -86,6 +90,25 @@ struct HelpView: View {
                         heading: "Shortcuts & Context Menu",
                         body: "Press Command-R to refresh immediately, use the Auto dropdown in the top-right toolbar to set a refresh interval, and right-click any row in Cached Items to Reveal in Finder or copy its URI, Bundle ID, or GUID."
                     )
+                }
+
+                helpSection(
+                    title: "Support Development",
+                    systemImage: "cup.and.saucer.fill",
+                    tint: .orange
+                ) {
+                    HStack(alignment: .center, spacing: 12) {
+                        Text("Content Caching Inspector is free and built for the Mac community. If you find it useful, you can support ongoing development with a coffee.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Link(destination: URL(string: "https://buymeacoffee.com/thomasjohnston")!) {
+                            Label("Buy Me a Coffee", systemImage: "cup.and.saucer.fill")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
                 }
             }
             .padding(24)
